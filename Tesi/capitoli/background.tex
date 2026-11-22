@@ -1,0 +1,114 @@
+\chapter{Background e lavori correlati}\label{sec:ch_bg}
+
+Questo capitolo introduce i concetti necessari a leggere il resto della tesi e i lavori da cui lo studio prende spunto. I code smell e il loro rapporto con il refactoring, gli smell specifici del machine learning e lo studio \cite{ml_specific_gib} sul loro ciclo di vita e gli strumenti disponibili per rilevare i refactoring nei progetti Python.
+
+\section{Code smell, refactoring e debito tecnico}
+
+Un code smell è una caratteristica del codice che segnala un possibile problema di progettazione o di implementazione. Il termine è stato reso popolare da Fowler, che lo affianca al concetto di \textit{refactoring}: una modifica alla struttura interna del software che ne migliora la comprensibilità e la mantenibilità senza alterarne l'osservabilità \cite{fowler2018}. Rinominare un metodo, estrarre una porzione di codice in un metodo separato o spostare un metodo in un altro modulo sono esempi tipici di operazioni di refactoring.
+
+Il rapporto tra smell e refactoring è meno lineare di quanto questa definizione lasci pensare. Nello studio più ampio sull'argomento, \cite{smells_bad} hanno ricostruito quando e perché gli smell tradizionali vengono introdotti e che cosa ne determina la scomparsa. Come ricordano \cite{ml_specific_gib}, da quello studio emerge che la maggior parte degli smell nasce insieme al file che li contiene, che solo una quota trascurabile viene rimossa da interventi di refactoring dedicati e che una parte non marginale viene anzi introdotta proprio durante attività di refactoring. Il refactoring, in altre parole, non è soltanto il rimedio agli smell: può esserne anche la causa
+
+Nei sistemi di machine learning il problema si presenta in forma accentuata. \cite{hidden_tech_debt} descrivono le fonti di debito tecnico tipiche di questi sistemi, dall'intreccio tra codice e dati alla fragilità delle pipeline. \cite{tang2021} hanno analizzato i refactoring e il debito tecnico in progetti di machine learning, rilevando una diffusione elevata degli smell tradizionali, a partire dal codice duplicato, questi lavori riguardano però smell definiti per il software in generale; quelli propri del codice di machine learning sono stati formalizzati solo recentemente
+
+\section{ML-specific code smell}
+
+\cite{code_smells_definitions} definiscono ML-specific code smell una soluzione implementativa subottimale all'interno di un progetto di machine learning, capace di ridurne in modo significativo la qualità. Il loro catalogo, costruito a partire dalla letteratura scientifica comprende 22 smell che coprono le diverse fasi del processo, dalla pulizia dei dati all'addestramento del modello.
+
+Non tutti questi smell si possono riconoscere leggendo il solo codice sorgente: alcuni richiedono informazioni disponibili soltanto durante l'esecuzione. Lo studio di riferimento di questa tesi si concentra sui dodici rilevabili con l'analisi statica \cite{ml_specific_gib}, elencati nella Tabella \ref{table:mlcs} con le sigle che saranno usate nei capitoli successivi.
+
+\begin{table}
+    \centering
+    \caption{I dodici ML-specific code smell rilevabili con analisi statica, secondo la selezione di \cite{ml_specific_gib} sul catalogo di \cite{code_smells_definitions}.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.364\linewidth} p{0.091\linewidth} p{0.598\linewidth} p{0.247\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Smell}} & \textbf{\textcolor{white}{Sigla}} & \textbf{\textcolor{white}{Descrizione sintetica}} & \textbf{\textcolor{white}{Fase della pipeline ML}}\\
+        \bottomrule
+        Chain Indexing & CIDX & Accesso a un elemento di un DataFrame con indicizzazione concatenata, ad esempio df[\textquotedbl{}a\textquotedbl{}][\textquotedbl{}b\textquotedbl{}] & Data cleaning\\
+        Columns and DataType Not Explicitly Set & CDE & DataFrame creato o letto (ad esempio con read\_csv) senza indicare esplicitamente colonne e tipi di dato & Data cleaning\\
+        Dataframe Conversion API Misused & DCA & Conversione di un DataFrame in array NumPy tramite .values al posto di to\_numpy() & Data cleaning\\
+        In-Place APIs Misused & IPA & Chiamata a un metodo di Pandas o NumPy assumendo che modifichi l’oggetto sul posto, senza assegnare il risultato né impostare inplace=True & Data cleaning\\
+        Gradients Not Cleared Before Backward Propagation & GNC & loss.backward() in un ciclo di addestramento senza una precedente chiamata a optimizer.zero\_grad() & Model training\\
+        Matrix Multiplication API Misused & MMA & Uso di np.dot per il prodotto tra matrici al posto di np.matmul & Data cleaning\\
+        Memory Not Freed & MNF & Modelli creati all’interno di un ciclo senza liberare la memoria con le API della libreria & Model training\\
+        Merge API Parameter Not Explicitly Set & MAP & Operazione di merge di Pandas senza i parametri how, on e validate & Data cleaning\\
+        NaN Equivalence Comparison Misused & NAN & Confronto di uguaglianza con np.nan & Data cleaning\\
+        PyTorch Call Method Misused & PC & Chiamata diretta a self.net.forward() al posto di self.net() & Model training\\
+        TensorArray Not Used & TA & Array creato con tf.constant e fatto crescere in un ciclo, al posto di tf.TensorArray & Model training\\
+        Unnecessary Iteration & UI & Ciclo esplicito sulle righe al posto della corrispondente operazione vettorizzata & Data cleaning\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:mlcs}
+\end{table}
+
+Due esempi aiutano a fissare le idee. Lo smell \textit{Columns and DataType Not Explicitly Set} (CDE) compare quando un DataFrame viene creato o letto da file senza dichiarare colonne e tipi: lo schema dei dati resta implicito e un errore nei dati di ingresso può propagarsi silenziosamente alle fasi successive. Lo smell \textit{Gradients Not Cleared Before Backward Propagation} (GNC) compare quando, in un ciclo di addestramento con PyTorch, si invoca \texttt{loss.\allowbreak{}backward()} senza aver prima azzerato i gradienti con \texttt{optimizer.\allowbreak{}zero\_\allowbreak{}grad()}: i gradienti si accumulano da un'iterazione all'altra e l'addestramento può fallire. Il primo è uno smell generico, legato a una buona pratica; il secondo è legato all'uso di una API specifica e ha effetti immediati sull'esecuzione
+
+\section{CodeSmile e il ciclo di vita degli smell}
+
+\subsection{Lo strumento}
+
+CodeSmile è lo strumento di analisi statica sviluppato da \cite{ml_specific_gib} per rilevare i dodici smell della Tabella~\ref{table:mlcs}. Analizza l'albero sintattico astratto (AST) di ogni file Python: individua le librerie importate, associa le variabili ai tipi delle librerie di interesse (ad esempio i DataFrame di Pandas o i tensori di PyTorch) e applica una regola di riconoscimento per ciascuno smell. Gli autori lo hanno validato chiedendo di esaminare cento file, ottenendo una precisione complessiva dell'87,4\% e un richiamo del 78,6\%. Le prestazioni non sono uniformi: per \textit{PyTorch Call Method Misused} la precisione scende al 33,3\%, mentre per \textit{Unnecessary Iteration} e \textit{Dataframe Conversion API Misused} il richiamo è rispettivamente del 22,2\% e del 47,5\%. Sono valori da tenere presenti quando si interpretano i risultati relativi a questi smell.
+
+\subsection{Il dataset e il campionamento}
+
+Lo studio usa NICHE, un dataset di 572 progetti Python di machine learning selezionati da \cite{niche} tra i repository GitHub popolari e attivi: più di 100 stelle, almeno 100 commit e attività successiva al maggio 2020. Dei 566 progetti ancora disponibili, gli autori di CodeSmile hanno formato tre strati in base alla dimensione in righe di codice: \textit{small} sotto il 30° percentile (meno di 4765 righe), \textit{medium} tra il 30° e il 60° percentile (meno di 11.836 righe) e \textit{large} oltre il 60° percentile. Da ciascuno strato hanno estratto un campione statisticamente significativo, con livello di confidenza del 95\% e margine di errore del 5\%: 117 progetti small (64.607 commit), 118 medium (71.380 commit) e 142 large (265.671 commit), per un totale di 401.658 commit. La storia dei repository è stata estratta con PyDriller
+
+\subsection{Introduzione e rimozione degli smell}
+
+Per ogni progetto CodeSmile viene eseguito sulla sequenza dei commit, confrontando ciascun commit con il successivo. Uno smell, identificato dal file e dalla riga in cui si trova, è considerato \textit{introdotto} dal primo commit in cui compare e \textit{rimosso} dal primo commit in cui non è più rilevato. I commit individuati in questo modo sono poi classificati in base al messaggio che li accompagna, cercandovi le parole chiave di quattro categorie: nuova funzionalità, correzione di bug, miglioramento, refactoring. Le categorie non si escludono a vicenda: lo stesso commit può appartenere a più di una.
+
+I risultati rilevanti per questa tesi sono i seguenti \cite{ml_specific_gib}.
+
+\begin{itemize}
+    \item Nell'ultima versione dei progetti analizzati CodeSmile rileva 8542 smell; i più frequenti sono CDE e \textit{TensorArray Not Used} (TA)
+    \item Lo studio individua 17.775 eventi di introduzione. Gli smell vengono introdotti più spesso modificando file esistenti che creandone di nuovi
+    \item Tra le attività associate ai commit di introduzione, il refactoring pesa per circa un quinto (21,3\%), dopo le nuove funzionalità (33,5\%) e i miglioramenti (29,5\%)
+    \item Tra i 2380 casi in cui uno smell smette di essere rilevato, 1352 (56,8\%) corrispondono a una modifica del file; i restanti a una ridenominazione, a una cancellazione o a nessuna modifica del file. Nei commit di rimozione le attività più frequenti sono il miglioramento (684 occorrenze) e il refactoring (626)
+\end{itemize}
+
+Gli autori segnalano due limiti del procedimento che questa tesi riprende in modo esplicito. Il primo è già stato ricordato: \textbf{l'attività è dedotta dal messaggio di commit} e \textbf{ il secondo riguarda il tracciamento: CodeSmile non segue un'istanza di smell quando il codice viene spostato, per cui un refactoring che trasferisce una porzione di codice da una funzione a un'altra produce una rimozione nel punto di partenza e un'introduzione nel punto di arrivo, con il rischio di sovrastimare entrambe}
+
+\section{Rilevamento del refactoring nei progetti Python}\label{sec:tools}
+
+Per il linguaggio Java lo strumento di riferimento per rilevare i refactoring dalla storia dei commit è \textbf{RefactoringMiner}, che confronta le versioni del codice prima e dopo il commit e riconosce decine di tipi di operazioni \cite{tsantalis2018}. Per Python la scelta è più ristretta. La Tabella \ref{table:tools} riassume gli strumenti considerati in questa tesi.
+
+\begin{table}
+    \centering
+    \caption{Strumenti per il rilevamento dei refactoring in Python considerati nello studio.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.241\linewidth} p{0.253\linewidth} p{0.207\linewidth} p{0.196\linewidth} p{0.253\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Strumento}} & \textbf{\textcolor{white}{Approccio}} & \textbf{\textcolor{white}{Che cosa restituisce}} & \textbf{\textcolor{white}{Prestazioni riportate dagli autori}} & \textbf{\textcolor{white}{Scelta in questa tesi}}\\
+        \bottomrule
+        PyRef~\cite{pyref} & Analisi nativa dell’AST Python, ispirata a RefactoringMiner & Tipo di refactoring, metodo di partenza e di arrivo, file & Precisione 89,6\%, richiamo 76,1\% & Adottato: fornisce tipo e posizione ed è disponibile pubblicamente\\
+        Python-adapted RefactoringMiner~\cite{dilhara2022} & Conversione del codice Python in Java e uso di RefactoringMiner & Tipo di refactoring e posizione & Inferiori a PyRef nel confronto di~\cite{pyref} & Scartato: dipende dalla traduzione tra linguaggi; difficoltà di riproduzione\\
+        MLRefScanner~\cite{noei2025} & Classificatore di machine learning sulle caratteristiche del commit & Etichetta binaria per commit (refactoring sì/no) & Precisione 94\%, richiamo 82\% & Scartato: non indica né il tipo né la posizione del refactoring\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:tools}
+\end{table}
+
+\textbf{PyRef} è uno strumento nativo per Python, ispirato a RefactoringMiner~\cite{pyref}. Riceve un repository Git, trasforma in AST ogni file Python modificato da un commit, mette in corrispondenza i metodi della versione precedente con quelli della versione successiva e restituisce l'elenco delle operazioni riconosciute. Rileva refactoring a livello di metodo: \textit{Rename Method}, \textit{Add Parameter}, \textit{Remove Parameter}, \textit{Change/Rename Parameter}, \textit{Extract Method}, \textit{Inline Method}, \textit{Move Method}, \textit{Pull Up Method} e \textit{Push Down Method}. Nell'output prodotto durante questo studio compare inoltre il tipo \textit{Change Return Type}. Per ogni operazione indica il metodo di partenza, il metodo di arrivo e il file (ed eventualmente la classe) in cui si trovano. Durante la valutazione gli autori riportano una precisione media dell'89,6\% e un richiamo del 76,1\%, inferiore a \textbf{MLRefScanner} ma che soddisfa tutti i requisiti menzionati nel capitolo 1.
+
+\textbf{Python-adapted RefactoringMiner} di \cite{dilhara2022}., che converte il codice Python in una rappresentazione Java per poi applicare RefactoringMiner. La dipendenza dalla traduzione tra linguaggi e le difficoltà incontrate nel riprodurne l'esecuzione hanno portato a scartarlo.
+
+\textbf{MLRefScanner} affronta il problema da un'altra direzione: è un classificatore di machine learning che, a partire dalle caratteristiche di un commit, stabilisce se si tratta o meno di un commit di refactoring \cite{noei2025}. Gli autori riportano una precisione del 94\% e un richiamo dell'82\% su 199 progetti di machine learning e mostrano che lo strumento individua commit di refactoring che PyRef non riconosce. La sua risposta è però binaria e riferita all'intero commit: non dice quale operazione sia stata eseguita né su quale funzione, e non può quindi soddisfare il requisito di localizzazione (R2)
+
+PyRef è dunque lo strumento che, tra quelli disponibili, \textit{soddisfa insieme i requisiti R1 e R2}: lavora sul codice, restituisce il tipo di refactoring e ne indica la posizione a livello di file e di metodo. I suoi limiti — un richiamo non completo e la copertura dei soli refactoring a livello di metodo %TODO l'assenza di operazioni specifiche del machine learning — sono discussi tra le minacce alla validità (TODO tra i capitoli finali)
+
+\section{Posizionamento della tesi}
+
+Lo studio di \cite{ml_specific_gib}, descrive quando gli smell di machine learning vengono introdotti e rimossi e in quali attività, ma identifica il refactoring attraverso il messaggio di commit. Gli studi sul rilevamento dei refactoring in Python forniscono gli strumenti per riconoscere le operazioni nel codice ma \textbf{non le mettono in relazione con gli smell}. 
+Per quanto è stato possibile verificare, nessun lavoro precedente ha controllato nel codice dei commit di introduzione e di rimozione degli ML-specific code smell la presenza di operazioni di refactoring, né la loro posizione rispetto allo smell. Questa tesi cerca di colmare lo spazio tra i due filoni: sfrutta i dati del primo ed applica gli strumenti del secondo, aggiungendo il criterio di localizzazione che permette di collegarli.

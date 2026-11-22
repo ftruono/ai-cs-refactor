@@ -1,0 +1,270 @@
+\chapter{Preparazione dei dati}\label{sec:ch_data}
+
+Lo studio non rileva di nuovo gli smell: parte dagli eventi di introduzione e di rimozione già calcolati con CodeSmile e pubblicati nel replication package dello studio di riferimento \cite{ml_specific_gib}. Questo capitolo descrive la provenienza dei dati, la struttura dei file, i campi utilizzati con il loro significato e le caratteristiche del campione su cui lavora la pipeline.
+
+\section{Dal dataset NICHE al replication package}\label{sec:niche}
+
+NICHE è un dataset di 572 progetti open source di machine learning scritti in Python \cite{niche}. I progetti sono stati individuati su GitHub tra quelli che usano una delle librerie di machine learning più diffuse e che superano alcune soglie quantitative di popolarità e di attività. Ciascuno è stato poi esaminato manualmente lungo otto dimensioni — architettura, comunità, integrazione continua, documentazione, storia dei commit, gestione delle issue, licenza e test di unità — ed etichettato come \textit{engineered} (441 progetti) oppure \textit{non engineered} (131). Per uno studio sull'evoluzione del codice NICHE ha due pregi: contiene soltanto progetti reali, popolari e con una storia sufficientemente lunga, ed è eterogeneo per dimensione e dominio applicativo.
+
+Come ricordato nel Capitolo~\ref{sec:ch_bg}, Il paper di \cite{ml_specific_gib} ha suddiviso i progetti disponibili in tre strati e ne hanno estratto un campione di 337, sul quale hanno eseguito CodeSmile commit per commit. Il replication package distribuisce i risultati separatamente per ciascuno strato e questa tesi mantiene la stessa suddivisione. È bene precisare fin d'ora che \textit{small}, \textit{medium} e \textit{large} indicano la dimensione del \textbf{progetto} in righe di codice, non la dimensione del commit: un progetto small può contenere commit molto estesi, e un progetto large commit di una sola riga
+
+La Tabella~\ref{table:files} elenca i file utilizzati. I primi tre provengono dal replication package; il quarto è prodotto dalla pipeline
+
+\begin{table}
+    \centering
+    \caption{File utilizzati nello studio, per ciascun subset (small, medium, large).}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.3\linewidth} p{0.3\linewidth} P{0.18\linewidth} p{0.22\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{File}} & \textbf{\textcolor{white}{Contenuto}} & \textbf{\textcolor{white}{Righe (small / medium / large)}} & \textbf{\textcolor{white}{Uso in questa tesi}}\\
+        \bottomrule
+        \texttt{NICHE\_\allowbreak{}\textless{}subset\textgreater{}\_\allowbreak{}sampled\_\allowbreak{}id\_\allowbreak{}date\_\allowbreak{}filtered\_\allowbreak{}introducing.csv} & Prime introduzioni degli smell, con i metadati e le etichette di attività del commit & 1226 / 4882 / 11.667 & Contesto; verifica degli eventi speculari \\
+        \texttt{\textless{}subset\textgreater{}\_\allowbreak{}filtered\_\allowbreak{}removing\_\allowbreak{}output\_\allowbreak{}results.\allowbreak{}csv} & Rimozioni avvenute per modifica del file (MODIFY), con le etichette di attività del commit di rimozione & 114 / 377 / 861 & Etichetta refactoring del commit di rimozione \\
+        \texttt{\textless{}subset\textgreater{}\_\allowbreak{}intro\_\allowbreak{}removing\_\allowbreak{}output\_\allowbreak{}results.\allowbreak{}csv} & Occorrenze, cioè coppie introduzione–rimozione: per ogni smell rimosso, il commit che lo introduce e il commit che lo rimuove & 397 / 2048 / 3905 & Input della pipeline \\
+        \texttt{\textless{}subset\textgreater{}\_\allowbreak{}pyref\_\allowbreak{}results\_\allowbreak{}full.\allowbreak{}csv} & Output della pipeline: per ogni occorrenza, i refactoring rilevati da PyRef nei due commit e i flag di localizzazione & 397 / 2048 / 3905 & Usato nei capitoli successivi\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:files}
+\end{table}
+
+Il numero di righe dei primi due file coincide con i conteggi riportati nell'articolo, il che conferma la corrispondenza tra i file e le analisi pubblicate: le prime introduzioni sono complessivamente 17.775 (1226 + 4882 + 11.667) e le rimozioni avvenute per modifica del file sono 1352 (114 + 377 + 861) \cite{ml_specific_gib}.\footnote{Nella tabella dell'articolo che ripartisce i commit di introduzione per dimensione del progetto, il valore indicato per i progetti medium è 4.482; il totale riportato, 17.775, corrisponde però alla somma ottenuta con 4882, che è il numero di righe del file.} Il terzo file, che abbina introduzioni e rimozioni, è l'input della pipeline.
+
+\section{Le occorrenze: coppie introduzione–rimozione}\label{sec:pairs}
+
+Il file \texttt{\textless{}subset\textgreater{}\_\allowbreak{}intro\_\allowbreak{}removing\_\allowbreak{}output\_\allowbreak{}results.\allowbreak{}csv} contiene una riga per ogni coppia formata da un evento di introduzione e da un successivo evento di rimozione dello stesso smell. Uno smell è identificato da cinque campi: progetto, file, funzione, tipologia e indice dell'occorrenza (\texttt{project\_\allowbreak{}name}, \texttt{relative\_\allowbreak{}path}, \texttt{function\_\allowbreak{}name}, \texttt{smell\_\allowbreak{}name}, \texttt{occurrence\_\allowbreak{}id}). L'indice distingue più smell dello stesso tipo all'interno della stessa funzione. Nel seguito ogni riga del file è chiamata \textbf{occorrenza}, in continuità con i report di analisi prodotti durante il lavoro. Le occorrenze sono 6350, distribuite come nella Tabella~\ref{table:units}.
+
+\begin{table}
+    \centering
+    \caption{Unità di analisi per subset.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.106\linewidth} P{0.142\linewidth} P{0.106\linewidth} P{0.13\linewidth} P{0.118\linewidth} P{0.13\linewidth} P{0.13\linewidth} P{0.083\linewidth} P{0.106\linewidth} P{0.152\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Subset}} & \textbf{\textcolor{white}{Occorrenze (righe)}} & \textbf{\textcolor{white}{Progetti}} & \textbf{\textcolor{white}{Commit di introduzione}} & \textbf{\textcolor{white}{Commit di rimozione}} & \textbf{\textcolor{white}{Eventi di introduzione distinti}} & \textbf{\textcolor{white}{Eventi di rimozione distinti}} & \textbf{\textcolor{white}{File}} & \textbf{\textcolor{white}{Funzioni}} & \textbf{\textcolor{white}{Giorni tra introduzione e rimozione (mediana)}}\\
+        \bottomrule
+        small & 397 & 52 & 215 & 157 & 297 & 304 & 145 & 216 & 50\\
+        medium & 2048 & 74 & 733 & 447 & 1341 & 1240 & 396 & 812 & 84\\
+        large & 3905 & 105 & 1279 & 1068 & 2854 & 3905 & 1235 & 2744 & 104\\
+        \textbf{Totale} & \textbf{6350} & \textbf{231} & \textbf{2227} & \textbf{1672} & \textbf{4492} & \textbf{5449} & \textbf{1776} & \textbf{3772} & \textbf{—}\\
+        \bottomrule
+        \rowcolor{white}
+        \multicolumn{10}{p{\linewidth}}{\textit{\textbf{Nota}: Un evento è distinto quando differisce per smell, commit o riga.}}\\
+    \end{tabular}
+    }
+    
+    \label{table:units}
+\end{table}
+
+Due proprietà di questa struttura vanno tenute presenti nella lettura dei risultati.
+
+La prima è che lo stesso evento può comparire in più righe. Uno smell può essere introdotto, rimosso e reintrodotto più volte nella stessa funzione; in tal caso il file riporta tutte le coppie compatibili, cioè ogni introduzione abbinata a ogni rimozione successiva. Le 6350 occorrenze corrispondono a 3926 smell distinti, a 4492 eventi di introduzione distinti e a 5449 eventi di rimozione distinti. I tre subset non sono costruiti in modo identico: in small e medium le righe comprendono anche le reintroduzioni (il 72,3\% e il 57,4\% delle righe ha come introduzione la prima introduzione dello smell), mentre in large ogni smell compare con la sola prima introduzione.
+
+La seconda è che il campione contiene soltanto smell che a un certo punto sono stati rimossi. Gli smell ancora presenti nell'ultima versione dei progetti non hanno un commit di rimozione e restano fuori dallo studio: delle 17.775 prime introduzioni, 3864 (21,7\%) compaiono tra le occorrenze. I risultati \textbf{sulla fase di introduzione riguardano quindi l'introduzione di smell che in seguito scompaiono, non di tutti gli smell}
+
+Tra l'introduzione e la rimozione trascorrono, in mediana, 50 giorni nei progetti small, 84 nei medium e 104 nei large.
+
+\section{Campi utilizzati e loro significato}\label{sec:fields}
+
+Il file di input ha 33 colonne, le Tabelle~\ref{table:fields_id}, \ref{table:fields_intro} e~\ref{table:fields_rem} riportano quelle rilevanti per lo studio, con il significato e l'uso che ne viene fatto: la prima i campi che identificano lo smell, la seconda quelli che descrivono il commit di introduzione (le colonne prive di suffisso), la terza quelli che descrivono il commit di rimozione (le colonne con prefisso \texttt{new\_} o suffisso \texttt{\_\allowbreak{}rem}).
+
+\begin{table}
+    \centering
+    \caption{Campi del file di input che identificano lo smell: significato e uso nello studio.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.27\linewidth} p{0.48\linewidth} p{0.25\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Campo}} & \textbf{\textcolor{white}{Significato}} & \textbf{\textcolor{white}{Uso}}\\
+        \bottomrule
+        \texttt{project\_\allowbreak{}name} & Repository GitHub nella forma proprietario/nome & Clone del repository; chiave di raggruppamento\\
+        \texttt{relative\_\allowbreak{}path} & Percorso del file che contiene lo smell, relativo alla radice del repository & Criterio per comprendere se il risultato di Pyref ha modifica lo stesso file, di seguito \textbf{same\-file} \\
+        \texttt{function\_\allowbreak{}name} & Funzione o metodo in cui CodeSmile rileva lo smell & Criterio per comprendere se il risultato di Pyref ha modifica lo stesso file, di seguito \textbf{same\-function} \\
+        \texttt{smell\_\allowbreak{}name} & Tipologia di ML-specific code smell & Stratificazione dei risultati\\
+        \texttt{occurrence\_\allowbreak{}id} & Indice progressivo che distingue più occorrenze dello stesso smell nella stessa funzione & Identità dell’occorrenza\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:fields_id}
+\end{table}
+
+\begin{table}
+    \centering
+    \caption{Campi del file di input che descrivono il commit di introduzione.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.27\linewidth} p{0.48\linewidth} p{0.25\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Campo}} & \textbf{\textcolor{white}{Significato}} & \textbf{\textcolor{white}{Uso}}\\
+        \bottomrule
+        \texttt{Commit\_\allowbreak{}ID} & Hash del commit in cui lo smell viene rilevato per la prima volta & Input di PyRef (fase di introduzione)\\
+        \texttt{filename, line} & Istantanea del file analizzata da CodeSmile nel commit di introduzione e riga dello smell & Validazione con git diff\\
+        \texttt{change\_\allowbreak{}type} & Tipo di modifica subita dal file nel commit di introduzione (added, modified, deleted) & Contesto\\
+        \texttt{commit\_\allowbreak{}date, commit\_\allowbreak{}message, modified\_\allowbreak{}files} & Data, messaggio ed elenco dei file modificati dal commit di introduzione & Contesto\\
+        \texttt{new\_\allowbreak{}feature, bug\_\allowbreak{}fixing, enhancement, refactoring} & Etichette 0/1, non esclusive, che CodeSmile ricava dal messaggio di commit tramite parole chiave & Confronto tra etichetta "refactoring" e PyRef\\
+        \texttt{first\_\allowbreak{}commit\_\allowbreak{}goal} & Etichetta unica derivata dalle quattro precedenti (other se nessuna parola chiave è presente) & Contesto\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:fields_intro}
+\end{table}
+
+\begin{table}
+    \centering
+    \caption{Campi del file di input che descrivono il commit di rimozione, e campi non utilizzati nello studio.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.27\linewidth} p{0.48\linewidth} p{0.25\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Campo}} & \textbf{\textcolor{white}{Significato}} & \textbf{\textcolor{white}{Uso}}\\
+        \bottomrule
+        \texttt{new\_\allowbreak{}commit} & Hash del commit a partire dal quale lo smell non è più rilevato & Input di PyRef (fase di rimozione)\\
+        \texttt{filename\_\allowbreak{}rem, line\_\allowbreak{}rem} & Istantanea e riga dell’ultima versione del file in cui lo smell è ancora rilevato (la versione che precede new\_commit) & Percorso del file per same\_file nella fase di rimozione; validazione con git diff\\
+        \texttt{new\_\allowbreak{}change\_\allowbreak{}type} & Tipo di modifica subita dal file nel commit di rimozione (MODIFY, RENAME, DELETE, UNKNOWN) & Contesto\\
+        \texttt{new\_\allowbreak{}commit\_\allowbreak{}date, new\_\allowbreak{}commit\_\allowbreak{}message} & Data e messaggio del commit di rimozione & Contesto; tempo di permanenza\\
+        \texttt{commit\_\allowbreak{}number\_\allowbreak{}from\_\allowbreak{}start, number\_\allowbreak{}commits, first\_\allowbreak{}commit\_\allowbreak{}date, release\_\allowbreak{}hash, release\_\allowbreak{}date e analoghi con suffisso \_\allowbreak{}rem} & Posizione dei due commit nella storia del progetto e rilascio successivo & Non utilizzati\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:fields_rem}
+\end{table}
+
+Quattro gruppi di campi meritano un commento.
+
+\paragraph{Posizione dello smell} \texttt{relative\_\allowbreak{}path} e \texttt{function\_\allowbreak{}name} indicano il file e la funzione in cui CodeSmile rileva lo smell: sono i due campi su cui si basa il criterio di localizzazione del refactoring. \texttt{line} è la riga dello smell nella versione del file prodotta dal commit di introduzione. \texttt{line\_\allowbreak{}rem} è invece la riga nell'ultima versione del file in cui lo smell è ancora rilevato, cioè nella versione che precede il commit di rimozione: nel \texttt{git diff} del commit di rimozione va quindi cercata sul lato delle righe rimosse o invariate, non su quello delle righe aggiunte.
+
+\paragraph{Istantanee dei file} \texttt{filename} e \texttt{filename\_\allowbreak{}rem} non sono percorsi del repository: sono i percorsi delle copie dei file salvate dagli autori durante l'analisi, e terminano con la sequenza \texttt{\textless{}hash del commit\textgreater{}/\allowbreak{}input/\allowbreak{}\textless{}tipo di modifica\textgreater{}/\allowbreak{}\textless{}percorso relativo\textgreater{}}. Da \texttt{filename\_\allowbreak{}rem} si ricava il percorso del file al momento della rimozione, che in tutte le 6350 righe coincide con \texttt{relative\_\allowbreak{}path}. È su questo file che viene calcolato il \texttt{git diff} del commit di rimozione usato per la validazione
+
+\paragraph{Commit} \texttt{Commit\_\allowbreak{}ID} e \texttt{new\_\allowbreak{}commit} sono gli hash dei due commit che la pipeline sottopone a PyRef. \texttt{change\_\allowbreak{}type} e \texttt{new\_\allowbreak{}change\_\allowbreak{}type} indicano che cosa accade al file dello smell in ciascuno dei due commit, e sono utili per interpretare gli esiti dell'analisi.
+
+\paragraph{Etichette di attività} \texttt{new\_\allowbreak{}feature}, \texttt{bug\_\allowbreak{}fixing}, \texttt{enhancement} e \texttt{refactoring} valgono 1 quando il messaggio del commit di introduzione contiene le parole chiave della categoria corrispondente. Non si escludono a vicenda: lo stesso commit può avere più etichette. \texttt{first\_\allowbreak{}commit\_\allowbreak{}goal} riassume le quattro etichette in una sola e vale \texttt{other} quando nessuna parola chiave è presente. Per il commit di rimozione le stesse etichette si trovano nel file \texttt{\textless{}subset\textgreater{}\_\allowbreak{}filtered\_\allowbreak{}removing\_\allowbreak{}output\_\allowbreak{}results.\allowbreak{}csv}, limitatamente alle rimozioni avvenute per modifica del file. In questa tesi l'etichetta \texttt{refactoring} non serve a selezionare i commit, ma a confrontare la classificazione per parole chiave con i refactoring rilevati nel codice.
+
+\section{Caratteristiche del campione}\label{sec:sample}
+
+\subsection{Tipologie di smell}
+
+La Tabella~\ref{table:smells} riporta la distribuzione delle occorrenze per tipologia. Cinque smell coprono il 99\% del campione: CDE con 2912 occorrenze (45,9\%), TA con 1633 (25,7\%), IPA con 1031 (16,2\%), PC con 466 (7,3\%) e GNC con 246 (3,9\%). Le altre sei tipologie presenti contano insieme 62 occorrenze; \textit{Matrix Multiplication API Misused} non compare. La distribuzione non è uniforme tra i subset: TA è quasi assente in small e medium e costituisce il 40,1\% delle occorrenze in large (1566 su 1633 occorrenze si trovano lì), mentre IPA pesa per il 30,2\% in medium e per l'8,3\% in large. Ogni confronto tra subset risente di questa diversa composizione, ed è una delle ragioni per cui i risultati sono riportati anche per tipologia di smell.
+
+\begin{table}
+    \centering
+    \caption{Occorrenze per tipologia di smell e per subset (percentuali di colonna).}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.38\linewidth} p{0.09\linewidth} P{0.14\linewidth} P{0.14\linewidth} P{0.14\linewidth} P{0.11\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Smell}} & \textbf{\textcolor{white}{Sigla}} & \textbf{\textcolor{white}{small}} & \textbf{\textcolor{white}{medium}} & \textbf{\textcolor{white}{large}} & \textbf{\textcolor{white}{Totale}}\\
+        \bottomrule
+        Columns and DataType Not Explicitly Set & CDE & 221 (55,7\%) & 1214 (59,3\%) & 1477 (37,8\%) & 2912\\
+        TensorArray Not Used & TA & 15 (3,8\%) & 52 (2,5\%) & 1566 (40,1\%) & 1633\\
+        In-Place APIs Misused & IPA & 88 (22,2\%) & 618 (30,2\%) & 325 (8,3\%) & 1031\\
+        PyTorch Call Method Misused & PC & 55 (13,9\%) & 82 (4,0\%) & 329 (8,4\%) & 466\\
+        Gradients Not Cleared Before Backward Propagation & GNC & 17 (4,3\%) & 57 (2,8\%) & 172 (4,4\%) & 246\\
+        Dataframe Conversion API Misused & DCA & — & 16 (0,8\%) & 8 (0,2\%) & 24\\
+        Chain Indexing & CIDX & 1 (0,3\%) & 3 (0,1\%) & 15 (0,4\%) & 19\\
+        Memory Not Freed & MNF & — & 2 (0,1\%) & 7 (0,2\%) & 9\\
+        Merge API Parameter Not Explicitly Set & MAP & — & 4 (0,2\%) & 4 (0,1\%) & 8\\
+        Unnecessary Iteration & UI & — & — & 1 (0,0\%) & 1\\
+        NaN Equivalence Comparison Misused & NAN & — & — & 1 (0,0\%) & 1\\
+        \textbf{Totale} & \textbf{} & \textbf{397} & \textbf{2048} & \textbf{3905} & \textbf{6350}\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:smells}
+\end{table}
+
+Per gli smell rari le percentuali dei capitoli successivi vanno lette con \textbf{cautela}: una tipologia con meno di dieci occorrenze analizzabili non consente alcuna generalizzazione. Vale inoltre quanto ricordato nel Capitolo~\ref{sec:ch_bg} sulla precisione di CodeSmile per PC (33,3\%): una parte delle occorrenze di questo smell è verosimilmente costituita da falsi positivi
+
+\subsection{Tipo di modifica del file}
+
+La Tabella~\ref{table:change} mostra che cosa accade al file dello smell nei due commit. Nella fase di introduzione lo smell compare in un file già esistente in circa tre casi su quattro (72,5\% in small, 81,9\% in medium, 67,6\% in large), in linea con quanto osservato dallo studio di riferimento. Nella fase di rimozione, tra il 69,0\% e il 75,1\% delle occorrenze corrisponde a una modifica del file; tra il 22,9\% e il 30,5\% corrisponde invece a una ridenominazione. In questi ultimi casi lo smell smette di essere rilevato nel vecchio percorso senza che il codice sia necessariamente cambiato: è il primo segnale, già nei dati di partenza, che una «rimozione» non equivale sempre a una correzione.
+
+\begin{table}
+    \centering
+    \caption{Tipo di modifica subita dal file dello smell nel commit di introduzione e nel commit di rimozione.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.18\linewidth} p{0.28\linewidth} P{0.18\linewidth} P{0.18\linewidth} P{0.18\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Fase}} & \textbf{\textcolor{white}{Tipo di modifica del file}} & \textbf{\textcolor{white}{small}} & \textbf{\textcolor{white}{medium}} & \textbf{\textcolor{white}{large}}\\
+        \bottomrule
+        Introduzione & added & 107 (27,0\%) & 370 (18,1\%) & 1267 (32,4\%)\\
+        Introduzione & modified & 288 (72,5\%) & 1677 (81,9\%) & 2638 (67,6\%)\\
+        Introduzione & deleted & 2 (0,5\%) & 1 (0,0\%) & 0 (0,0\%)\\
+        Rimozione & MODIFY & 289 (72,8\%) & 1539 (75,1\%) & 2694 (69,0\%)\\
+        Rimozione & RENAME & 105 (26,4\%) & 468 (22,9\%) & 1191 (30,5\%)\\
+        Rimozione & DELETE & 2 (0,5\%) & 30 (1,5\%) & 16 (0,4\%)\\
+        Rimozione & UNKNOWN & 1 (0,3\%) & 11 (0,5\%) & 4 (0,1\%)\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:change}
+\end{table}
+
+\subsection{Etichette di attività}
+
+La Tabella~\ref{table:goal} riporta la distribuzione di \texttt{first\_\allowbreak{}commit\_\allowbreak{}goal} per il commit di introduzione. L'etichetta non esclusiva \texttt{refactoring} è presente nel 18,1\% delle occorrenze small, nel 21,3\% delle medium e nel 31,2\% delle large; come etichetta unica il refactoring scende al 7,6\%, all'11,9\% e al 14,5\%. Una quota rilevante dei commit non contiene alcuna parola chiave (dal 13,4\% al 37,7\% delle occorrenze): per questi commit la classificazione basata sul messaggio non fornisce alcuna informazione.
+
+\begin{table}
+    \centering
+    \caption{Etichette di attività del commit di introduzione (percentuali sulle occorrenze del subset).}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.4\linewidth} P{0.2\linewidth} P{0.2\linewidth} P{0.2\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{first\_commit\_goal del commit di introduzione}} & \textbf{\textcolor{white}{small}} & \textbf{\textcolor{white}{medium}} & \textbf{\textcolor{white}{large}}\\
+        \bottomrule
+        new\_feature & 125 (31,5\%) & 495 (24,2\%) & 1441 (36,9\%)\\
+        enhancement & 123 (31,0\%) & 306 (14,9\%) & 1102 (28,2\%)\\
+        bug\_fixing & 36 (9,1\%) & 231 (11,3\%) & 269 (6,9\%)\\
+        refactoring & 30 (7,6\%) & 243 (11,9\%) & 568 (14,5\%)\\
+        other (nessuna parola chiave) & 83 (20,9\%) & 773 (37,7\%) & 525 (13,4\%)\\
+        Etichetta refactoring = 1 (non esclusiva) & 72 (18,1\%) & 436 (21,3\%) & 1218 (31,2\%)\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:goal}
+\end{table}
+
+\section{Lettura e controllo dei file}\label{sec:cleaning}
+
+I file sono stati letti e verificati prima di ogni elaborazione, con tre accorgimenti.
+
+\begin{enumerate}
+    \item \textbf{Lettura tollerante.} I file sono letti con il modulo \texttt{csv} della libreria standard di Python
+    \item \textbf{Allineamento tra input e output.} Il file prodotto dalla pipeline ha lo stesso numero di righe del file di input, nello stesso ordine. Prima di unire i due file è stato verificato, riga per riga, che repository, hash dei due commit e tipologia di smell coincidano.
+    \item \textbf{Normalizzazione dei percorsi.} Il percorso relativo del file al momento della rimozione è ricavato da \texttt{filename\_\allowbreak{}rem} eliminando il prefisso dell'istantanea, in modo da poterlo confrontare con i percorsi restituiti da PyRef e con quelli usati da Git.
+\end{enumerate}
+
+Nessuna riga è stata eliminata in questa fase: le occorrenze che non è stato possibile analizzare con PyRef restano nel file di output con uno status che ne indica il motivo, come descritto nel prossimo capitolo.

@@ -44,6 +44,10 @@
 \usepackage[a-2b,mathxmp]{pdfx}[2018/12/22]
 \hypersetup{pdfstartview=}
 
+% caratteri Unicode usati nel testo (abstract) e non previsti da inputenc
+\DeclareUnicodeCharacter{03C1}{\ensuremath{\rho}}
+\DeclareUnicodeCharacter{2212}{\ensuremath{-}}
+
 % tutti i package sono specificati in un file a parte: packages.sty
 \usepackage{packages}
 
@@ -88,7 +92,9 @@
 
 % TODO inserire capitoli
 \include{capitoli/introduzione}
-\include{capitoli/esempio}
+\include{capitoli/background}
+\include{capitoli/dati}
+%\include{capitoli/esempio} % capitolo di esempio del template, disattivato
 \include{capitoli/conclusioni}
 
 \backmatter
