@@ -1,0 +1,219 @@
+\chapter{La pipeline di analisi}\label{sec:ch_pipe}
+
+Questo capitolo descrive lo script \texttt{pyref\_\allowbreak{}pipeline.\allowbreak{}py}, che esegue PyRef sui commit di introduzione e di rimozione di tutte le occorrenze producendo i file su cui si basano i capitoli successivi. Per ogni scelta di progetto è indicata la motivazione e la parte finale è dedicata al significato dei dati di output, perché da esso dipende l'interpretazione di tutti i risultati.
+
+\section{Visione d'insieme}\label{sec:overview}
+
+La pipeline riceve il file delle occorrenze di un subset, provenienti da codeSmile \cite{ml_specific_gib}, restituisce un file con lo stesso numero di righe, nello stesso ordine, in cui a ogni occorrenza \ul{sono affiancati i refactoring rilevati nei due commit e la loro relazione di posizione con lo smell}. 
+La Figura~\ref{fig:pipeline} ne riassume i passi.
+
+\begin{figure}[h]
+\includegraphics[width=\linewidth]{figure/fig_pipeline.pdf}
+\centering
+\caption{Passi della pipeline, dal file delle occorrenze al file di output.}
+\label{fig:pipeline}
+\end{figure}
+
+Le scelte di fondo sono quattro, e ciascuna risponde a un requisito del Capitolo 1.
+
+\begin{itemize}
+    \item \textbf{Uno strumento che legge il codice.} Il refactoring è rilevato da PyRef a partire dalle differenze tra il commit e il suo predecessore, senza usare il messaggio di commit (requisito R1).
+    \item \textbf{Due commit per occorrenza.} Il commit di introduzione (\texttt{Commit\_\allowbreak{}ID}) e quello di rimozione (\texttt{new\_\allowbreak{}commit}) sono analizzati sempre entrambi; perché lo smell può essere stato introdotto da un refactoring tanto quanto rimosso da un refactoring (R3).
+    \item \textbf{Nessun filtro in uscita.} Il file di output contiene tutte le occorrenze, comprese quelle senza refactoring e quelle non analizzabili. La relazione di posizione è espressa da colonne booleane, non da una selezione delle righe: in questo modo lo stesso file permette di calcolare usando criteri diversi senza la necessità di eseguire di nuovo PyRef (R2, R5).
+    \item \textbf{Esecuzione riprendibile.} Ogni risultato intermedio è salvato appena disponibile, riutilizzabile (cache-system) e l'esito di ogni analisi è registrato in modo esplicito (R4).
+\end{itemize}
+
+La configurazione è affidata a un gruppo di costanti dichiarate in testa al file: il subset da elaborare (\texttt{SUBSET}), i percorsi di input e di output (\texttt{INPUT\_\allowbreak{}CSV}, \texttt{OUTPUT\_\allowbreak{}CSV}), le cartelle di lavoro (\texttt{PYREF\_\allowbreak{}DIR}, \texttt{REPOS\_\allowbreak{}DIR}, \texttt{CACHE\_\allowbreak{}DIR}, \texttt{COPY\_\allowbreak{}BACKUP\_\allowbreak{}PYREF}), i tempi massimi (\texttt{CLONE\_\allowbreak{}TIMEOUT}, \texttt{COMMIT\_\allowbreak{}TIMEOUT}) e l'eventuale ripetizione dei commit falliti (\texttt{RETRY\_\allowbreak{}ERRORS})
+
+\section{Ambiente di esecuzione}\label{sec:env}
+
+PyRef dichiara dipendenze datate per tanto l'ambiente usato è mostrato in tabella: ~\ref{table:env}.
+
+\begin{table}[h]
+    \centering
+    \caption{Ambiente di esecuzione della pipeline e dell'analisi statistica.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.24\linewidth} p{0.2\linewidth} p{0.56\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Componente}} & \textbf{\textcolor{white}{Versione}} & \textbf{\textcolor{white}{Motivazione}}\\
+        \bottomrule
+        Python & 3.9.13 (ambiente virtuale, Windows) & pandas 1.2.2 non dispone di pacchetti precompilati per Python 3.10 e successivi\\
+        pandas & 1.2.2 & Requisito originale di PyRef, il cui codice usa DataFrame.append (metodo rimosso a partire da pandas 2.0)\\
+        numpy & 1.20.3 & Versione compatibile a livello binario con pandas 1.2.2 \\
+        anytree, astunparse, editdistance, GitPython & 2.8.0, 1.6.3, 0.5.3, 3.1.18 & Requisiti originali di PyRef\\
+        PyRef & repository ufficiale & Invocato con getrefs -r \textless{}repository\textgreater{} -c \textless{}hash\textgreater{} su un singolo commit\\
+        Analisi statistica & Python 3.13, pandas 3.0, SciPy 1.18, NumPy 2.5 & Ambiente separato, usato solo per l’elaborazione dei CSV di output\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:env}
+\end{table}
+
+\section{Esecuzione di PyRef sul singolo commit}\label{sec:pyrefrun}
+
+PyRef viene invocato su un commit alla volta con il comando \texttt{getrefs}, indicando il percorso del repository clonato e l'hash del commit:
+
+\begin{minted}
+[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+bgcolor=LightGray,
+fontsize=\footnotesize,
+linenos
+]
+{bash}
+python main.py getrefs -r <percorso del repository> -c <hash del commit>
+\end{minted}
+
+Lo strumento confronta il commit con il suo predecessore, analizza i file Python modificati e scrive i refactoring riconosciuti in un file JSON. Ogni elemento del file, nel seguito chiamato \textit{entry}, descrive un'operazione. 
+L'esempio seguente è l'entry prodotta per il commit \texttt{8623fe8} del progetto ShangtongZhang/DeepRL, che ricorre tra i casi esaminati nei capitoli 5 e 6 (TODO da capire se saranno divisi)
+
+\begin{minted}
+[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+bgcolor=LightGray,
+fontsize=\footnotesize,
+linenos
+]
+{json}
+{
+  "Refactoring Type": ["Rename Method"],
+  "Original": "load_results",
+  "Updated": "load_monitor_log",
+  "Location": "component/bench.py",
+  "Original Line": 103,
+  "Updated Line": 101,
+  "Description": ["The method load_results ... is renamed to load_monitor_log"],
+  "Commit": "8623fe849b0570d3339a76b12d9c18ec5171ddd7"
+}
+\end{minted}
+
+I campi utilizzati dalla pipeline sono quattro. \texttt{Refactoring Type} è il tipo di operazione; può contenere più tipi quando lo stesso metodo subisce più modifiche, ad esempio una ridenominazione accompagnata dall'aggiunta di un parametro. \texttt{Original} e \texttt{Updated} sono i nomi del metodo prima e dopo il commit: coincidono per i refactoring che modificano soltanto la firma, differiscono per quelli che rinominano, estraggono, incorporano o spostano un metodo. \texttt{Location} è il percorso del file, seguito dal nome della classe quando il metodo appartiene a una classe. Per i refactoring di estrazione e di incorporazione l'entry riporta inoltre \textbf{le righe del metodo coinvolte}
+
+L'analisi è condotta su un clone completo del repository e non su un recupero mirato dei due soli commit: PyRef deve poter raggiungere il predecessore di ogni commit, e una storia parziale ne comprometterebbe il funzionamento.
+
+\section{Clone, cache e tempi massimi}\label{sec:robust}
+
+L'elaborazione di un subset richiede di clonare decine di repository e di analizzare centinaia di commit, alcuni dei quali impegnano PyRef per molti minuti. La pipeline è costruita in modo che un'interruzione non faccia perdere il lavoro già svolto.
+
+\paragraph{Clone verificato} Prima di analizzare un progetto la pipeline controlla che la cartella del repository contenga la directory \texttt{.\allowbreak{}git}; in caso contrario il repository viene clonato di nuovo. 
+
+\paragraph{Cache} Il risultato di ogni commit è salvato in un file JSON, uno per subset, aggiornato dopo ogni commit. A una nuova esecuzione i commit già presenti nella cache non vengono rielaborati. La cache evita anche il lavoro ripetuto all'interno della stessa esecuzione, dato che lo stesso commit compare in molte occorrenze, perché introduce o rimuove più smell, ma viene analizzato una volta sola.
+
+\paragraph{Tempo massimo per commit} L'analisi di un commit è interrotta dopo \texttt{COMMIT\_\allowbreak{}TIMEOUT}; l'occorrenza riceve lo status \texttt{timeout}.
+
+\section{Struttura dell'output}\label{sec:output}
+
+Il file di output ha 18 colonne: due identificano l'occorrenza, otto descrivono il commit di introduzione e otto, con la stessa struttura, il commit di rimozione (Tabella~\ref{table:outcols}).
+
+\begin{table}
+    \centering
+    \caption{Colonne del file di output.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.42\linewidth} p{0.58\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Colonna (introduzione / rimozione)}} & \textbf{\textcolor{white}{Significato}}\\
+        \bottomrule
+        \texttt{repo, smell\_\allowbreak{}name} & Repository e tipologia di smell, copiati dalla riga di input\\
+        \texttt{commitid\_\allowbreak{}introduced / commitid\_\allowbreak{}removed} & Hash dei due commit analizzati (Commit\_ID e new\_commit dell’input)\\
+        \texttt{pyref\_\allowbreak{}refactor\_\allowbreak{}intro / pyref\_\allowbreak{}ref\_\allowbreak{}removed} & Tipi di refactoring rilevati da PyRef nell’intero commit, separati da punto e virgola\\
+        \texttt{pyref\_\allowbreak{}refactor\_\allowbreak{}intro\_\allowbreak{}count / pyref\_\allowbreak{}ref\_\allowbreak{}removed\_\allowbreak{}count} & Numero di refactoring rilevati nell’intero commit\\
+        \texttt{pyref\_\allowbreak{}refactor\_\allowbreak{}intro\_\allowbreak{}status / pyref\_\allowbreak{}ref\_\allowbreak{}removed\_\allowbreak{}status} & Esito dell’esecuzione di PyRef: ok, nodiff, timeout, missing\\
+        \texttt{same\_\allowbreak{}file\_\allowbreak{}intro / same\_\allowbreak{}file\_\allowbreak{}removed} & 1 se almeno un refactoring del commit riguarda il file che contiene lo smell, 0 altrimenti\\
+        \texttt{py\_\allowbreak{}ref\_\allowbreak{}out\_\allowbreak{}same\_\allowbreak{}file\_\allowbreak{}intro / py\_\allowbreak{}ref\_\allowbreak{}out\_\allowbreak{}same\_\allowbreak{}file\_\allowbreak{}removed} & Entry JSON di PyRef relative al file dello smell\\
+        \texttt{same\_\allowbreak{}function\_\allowbreak{}intro / same\_\allowbreak{}function\_\allowbreak{}removed} & 1 se almeno un refactoring nello stesso file riguarda la funzione dello smell (refactoring valido), 0 altrimenti\\
+        \texttt{pyref\_\allowbreak{}out\_\allowbreak{}same\_\allowbreak{}function\_\allowbreak{}intro / pyref\_\allowbreak{}out\_\allowbreak{}same\_\allowbreak{}function\_\allowbreak{}removed} & Entry JSON di PyRef che soddisfano il criterio di refactoring valido\\
+        \bottomrule
+        \rowcolor{white}
+        \multicolumn{2}{p{\linewidth}}{\textit{\textbf{Nota}: Dove sono indicate due colonne, la prima si riferisce al commit di introduzione e la seconda al commit di rimozione.}}\\
+    \end{tabular}
+    }
+    
+    \label{table:outcols}
+\end{table}
+
+Le colonne hanno tre livelli di dettaglio crescente, che corrispondono ai tre passi dell'analisi dei capitoli 5 e 6  %(TODO: cambiere se non ci sono)
+
+\begin{enumerate}
+    \item \textbf{Il commit nel suo insieme.} Le colonne \texttt{pyref\_\allowbreak{}refactor\_\allowbreak{}intro} e \texttt{pyref\_\allowbreak{}ref\_\allowbreak{}removed} elencano tutti i refactoring rilevati nel commit, in qualunque file; le colonne con il suffisso \texttt{\_\allowbreak{}count} ne riportano il numero. Questo livello risponde alla domanda «il commit contiene un refactoring?», ed è l'equivalente, verificato sul codice, dell'etichetta ricavata dal messaggio
+    \item \textbf{Il file dello smell.} I flag \texttt{same\_\allowbreak{}file\_\allowbreak{}intro} e \texttt{same\_\allowbreak{}file\_\allowbreak{}removed} valgono 1 quando almeno una entry riguarda il file che contiene lo smell; le entry corrispondenti sono conservate in formato JSON
+    \item \textbf{La funzione dello smell.} I flag \texttt{same\_\allowbreak{}function\_\allowbreak{}intro} e \texttt{same\_\allowbreak{}function\_\allowbreak{}removed} valgono 1 quando, tra le entry dello stesso file, almeno una riguarda la funzione che contiene lo smell. Anche in questo caso le entry sono conservate, e da esse sono ricavate le tipologie di refactoring analizzate nei capitoli successivi
+\end{enumerate}
+
+Conservare le entry, oltre ai flag, ha due vantaggi: le tipologie di refactoring sono contate sulle sole operazioni che riguardano la funzione dello smell e non sull'elenco generico del commit ed ogni flag può essere ricontrollato a mano risalendo all'operazione che lo ha generato.
+
+\section{Il criterio di localizzazione: refactoring valido}\label{sec:valid}
+
+I due flag di posizione sono calcolati confrontando i campi dell'occorrenza con quelli delle entry
+
+\paragraph{Stesso file} ottenuto dal confronto di \texttt{relative\_\allowbreak{}path} e \texttt{Location}.
+
+\paragraph{Stessa funzione} Tra le entry dello stesso file, il nome della funzione dello smell (\texttt{function\_\allowbreak{}name}) è confrontato con i nomi del metodo riportati dall'entry. La corrispondenza è accettata sia con il metodo di partenza (\texttt{Original}) sia con il metodo di arrivo (\texttt{Updated}). La distinzione è rilevante: quando un metodo viene rinominato, estratto o spostato i due nomi differiscono, e la funzione dello smell può coincidere con l'uno o con l'altro. I capitoli 5 e 6 (TODO capitoli) mostrano che nella fase di introduzione la funzione dello smell è quasi sempre il metodo di arrivo e nella fase di rimozione il metodo di partenza
+
+Un refactoring che soddisfa entrambe le condizioni è un \textbf{refactoring valido}
+
+Per il commit di rimozione il criterio è accompagnato da una deduzione, che è l'ipotesi di lavoro dello studio: se il dataset afferma che il commit rimuove lo smell da una certa funzione e PyRef rileva nello stesso commit un refactoring su quella funzione, la rimozione viene attribuita al refactoring. Il criterio stabilisce una coincidenza di luogo, non un rapporto di causa: quanto la deduzione sia fondata è verificato sui \texttt{git diff} nel Capitolo 5-6. % TODO capitoli
+
+\section{L'esito dell'analisi: gli status}\label{sec:status}
+
+Un conteggio di zero refactoring può significare due cose molto diverse: che PyRef ha analizzato il commit senza trovare nulla, oppure che l'analisi non è avvenuta. Le colonne di status distinguono i due casi; i valori possibili sono descritti nella Tabella~\ref{table:status}.
+
+\begin{table}
+    \centering
+    \caption{Valori dello status e trattamento nell'analisi.}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.12\linewidth} p{0.55\linewidth} p{0.33\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Status}} & \textbf{\textcolor{white}{Significato}} & \textbf{\textcolor{white}{Trattamento nell’analisi}}\\
+        \bottomrule
+        \texttt{ok} & PyRef ha completato l’analisi del commit; il numero di refactoring rilevati può essere zero & Incluso: usato essendo possibili refactor validi\\
+        \texttt{nodiff} & Il commit non contiene file Python modificati da confrontare & Escluso: zero refactoring per costruzione, non un errore\\
+        \texttt{timeout} & L’analisi del commit supera il tempo massimo configurato (COMMIT\_TIMEOUT) & Escluso: esito ignoto\\
+        \texttt{missing} & Il repository non è più reperibile o non è clonabile & Escluso: repository mancante \\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:status}
+\end{table}
+
+La Tabella~\ref{table:cov} riporta la copertura ottenuta. Le occorrenze analizzabili, con status \texttt{ok}, vanno dal 63,5\% al 79,6\% a seconda del subset e della fase: in totale 4146 su 6350 per l'introduzione (65,3\%) e 4337 su 6350 per la rimozione (68,3\%).
+
+\begin{table}
+    \centering
+    \caption{Esito dell'analisi di PyRef per subset e per fase (percentuali sulle occorrenze del subset).}
+    \vspace{1mm} % Adjust the height of the space between caption and tabular
+    
+    \rowcolors{1}{graytable}{white}
+    \resizebox{\linewidth}{!}{
+    \begin{tabular}{p{0.1\linewidth} P{0.15\linewidth} P{0.15\linewidth} P{0.15\linewidth} P{0.15\linewidth} P{0.15\linewidth} P{0.15\linewidth}}
+        \toprule
+        \rowcolor{black}
+        \textbf{\textcolor{white}{Status}} & \textbf{\textcolor{white}{small \textperiodcentered{} intro}} & \textbf{\textcolor{white}{small \textperiodcentered{} rim.}} & \textbf{\textcolor{white}{medium \textperiodcentered{} intro}} & \textbf{\textcolor{white}{medium \textperiodcentered{} rim.}} & \textbf{\textcolor{white}{large \textperiodcentered{} intro}} & \textbf{\textcolor{white}{large \textperiodcentered{} rim.}}\\
+        \bottomrule
+        \texttt{ok} & 316 (79,6\%) & 300 (75,6\%) & 1300 (63,5\%) & 1549 (75,6\%) & 2530 (64,8\%) & 2488 (63,7\%)\\
+        \texttt{nodiff} & 45 (11,3\%) & 35 (8,8\%) & 277 (13,5\%) & 156 (7,6\%) & 562 (14,4\%) & 508 (13,0\%)\\
+        \texttt{timeout} & 30 (7,6\%) & 56 (14,1\%) & 411 (20,1\%) & 283 (13,8\%) & 506 (13,0\%) & 602 (15,4\%)\\
+        \texttt{missing} & 6 (1,5\%) & 6 (1,5\%) & 60 (2,9\%) & 60 (2,9\%) & 307 (7,9\%) & 307 (7,9\%)\\
+        \bottomrule
+    \end{tabular}
+    }
+    
+    \label{table:cov}
+\end{table}
